@@ -23,23 +23,48 @@ const isFresh = (date: Date, withinHours = 48) =>
   Date.now() - date.getTime() <= withinHours * 3600_000;
 
 // ==============================
-// 1. Twitter / X (twitterapi.io)
+// 1. Twitter / X
 // ==============================
+function twitterSearchConfig() {
+  const origin = process.env.X_SEARCH_ORIGIN?.trim();
+  const token = process.env.X_SEARCH_TOKEN?.trim();
+  if (!origin && !token) {
+    const legacy = process.env.TWITTERAPI_IO_TOKEN;
+    return legacy ? { origin: "https://api.twitterapi.io", token: legacy } : null;
+  }
+  if (!origin || !token) return null;
+  try {
+    const url = new URL(origin);
+    if (
+      url.protocol !== "https:" || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash
+    ) return null;
+    return { origin: url.origin, token };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchFromTwitter(keyword: string): Promise<RawHotTopic[]> {
-  const token = process.env.TWITTERAPI_IO_TOKEN;
-  if (!token) {
-    console.warn("⚠️ TWITTERAPI_IO_TOKEN 未配置，跳过 Twitter 抓取。");
+  const config = twitterSearchConfig();
+  if (!config) {
+    console.warn("跳过 Twitter 抓取，请检查 X_SEARCH_ORIGIN 和 X_SEARCH_TOKEN。");
     return [];
   }
 
   try {
-    const url = `https://api.twitterapi.io/twitter/tweet/advanced_search?query=${encodeURIComponent(
+    const url = `${config.origin}/twitter/tweet/advanced_search?query=${encodeURIComponent(
       keyword,
     )}&queryType=Latest`;
     const res = await fetch(url, {
-      headers: { "X-API-Key": token },
+      headers: { "X-API-Key": config.token },
+      redirect: "error",
       next: { revalidate: 300 },
     });
+    if (res.status === 410) {
+      console.warn("Twitter 搜索接口已停用 (410)，请检查 X_SEARCH_ORIGIN 和 X_SEARCH_TOKEN。");
+      return [];
+    }
     if (!res.ok) throw new Error(`Twitter API ${res.status}`);
 
     const data = (await res.json()) as {
@@ -53,7 +78,8 @@ export async function fetchFromTwitter(keyword: string): Promise<RawHotTopic[]> 
       }>;
     };
 
-    return (data.tweets || []).map((t) => ({
+    const tweets = (data.tweets || []).filter((t) => t.url || t.id);
+    return tweets.map((t) => ({
       title: (t.text || "").slice(0, 80) || `Twitter: ${keyword}`,
       sourceUrl: t.url || `https://twitter.com/x/status/${t.id}`,
       content: t.text || "",
