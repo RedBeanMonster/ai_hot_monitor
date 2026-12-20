@@ -20,6 +20,23 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Optional X keyword search
+
+[TwitterAPI.io](https://twitterapi.io/) has retired its API. To include X in
+keyword sync, set both server-side variables in `.env.local` and restart:
+
+- `X_SEARCH_ORIGIN` — a trusted HTTPS origin without a path, serving
+  `/twitter/tweet/advanced_search` with the same query and response format.
+- `X_SEARCH_TOKEN` — a separate API key issued for that origin.
+
+Each keyword requests one page on a cache miss (300-second revalidation).
+The provider may charge for the returned results. Removing both settings
+restores the legacy `TWITTERAPI_IO_TOKEN` path, which returns HTTP 410.
+Broad discovery and the other sources do not need these settings.
+
+Run `node --test tests/twitter.test.mjs` on Node 24 to check the search
+adapter offline.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
